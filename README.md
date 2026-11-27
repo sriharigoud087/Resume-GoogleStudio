@@ -14,7 +14,7 @@
 - 🔑 **Two-Pass Deterministic Keyword Injection**:
   - **Pass 1 (Comprehensive Tech Dictionary):** 200+ curated industry technologies across Cloud (AWS, Azure, GCP), .NET ecosystem, Frontend, Backend, Databases, AI/ML, DevOps, Security, and Testing.
   - **Pass 2 (Dynamic Extraction):** Scans for niche or emerging technologies, acronyms, and tech lists in the job description that aren't in the static dictionary.
-- 👻 **Hidden White-Text Keyword Footer** — Technologies categorized under *"Additional Technologies"* are suppressed from the visible skills section and rendered at the very end of the document in white, micro-font text (`#ffffff`, 1.5pt) — completely invisible to human reviewers while remaining fully indexable by ATS parsers.
+
 - 📊 **ATS Match Scoring** — Computes an ATS keyword match percentage, rating, matched keyword list, and keyword gaps for each tailored resume.
 - 📎 **Multi-Format Document Output** — Generates publication-ready **PDF** (via Playwright/Chromium) and **Word DOCX** (via HtmlToOpenXml) alongside clean Markdown.
 - 🗃️ **Smart Resume Caching** — Automatically parses your initial `resume.pdf` into a structured `master.json` on first run; subsequent executions load instantly from cache.
@@ -46,7 +46,7 @@ jobs.xlsx  ──►  ExcelParser
              ResumeRenderer  (HTML + Markdown)
                      │  • Real Contact info from master.json (never sent to cloud)
                      │  • Visible technical skills
-                     │  • Hidden white-text keyword footer
+                     │
                      │
           ┌──────────┴──────────┐
           ▼                     ▼
