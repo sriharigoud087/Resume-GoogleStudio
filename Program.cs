@@ -10,10 +10,12 @@ using ResumeTailor;
 // ──────────────────────────────────────────────
 // Configuration — adjust paths as needed
 // ──────────────────────────────────────────────
-string desktopDir = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
-string excelPath  = Path.Combine(desktopDir, "jobs.xlsx");
-string masterPath = "master.json";
-string outputDir  = Path.Combine(desktopDir, "output");
+string desktopDir       = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+string excelPath        = Path.Combine(desktopDir, "jobs.xlsx");
+string masterPath       = "master.json";
+string outputDir        = Path.Combine(desktopDir, "output");
+string currentOutputDir = Path.Combine(outputDir, "current");
+string resumeName       = "SriHariGoud";
 string workDir    = Directory.GetCurrentDirectory();
 
 // Inter-job delay (ms) — keeps batch runs safely under the 15 RPM free-tier ceiling.
@@ -146,11 +148,17 @@ if (args.Length > 0 && args[0].Equals("--preview", StringComparison.OrdinalIgnor
 if (args.Length > 0 && args[0].Equals("--re-render", StringComparison.OrdinalIgnoreCase))
 {
     Console.WriteLine("[INFO] Re-rendering existing output markdown files to PDF and DOCX...");
-    foreach (var mdFile in Directory.GetFiles(outputDir, "Resume_*.md"))
+    if (!Directory.Exists(currentOutputDir))
+    {
+        Console.WriteLine($"[WARN] Current output folder not found: {currentOutputDir}");
+        return;
+    }
+
+    foreach (var mdFile in Directory.GetFiles(currentOutputDir, $"{resumeName}_*.md"))
     {
         string baseName  = Path.GetFileNameWithoutExtension(mdFile);
-        string targetPdf = Path.Combine(outputDir, $"{baseName}.pdf");
-        string targetDocx= Path.Combine(outputDir, $"{baseName}.docx");
+        string targetPdf = Path.Combine(currentOutputDir, $"{baseName}.pdf");
+        string targetDocx= Path.Combine(currentOutputDir, $"{baseName}.docx");
         string mdText    = File.ReadAllText(mdFile);
 
         var (pdfOk, pPath)  = await DocumentConverter.GeneratePdfWithInfoAsync(mdText, targetPdf);
@@ -181,8 +189,20 @@ Console.ResetColor();
 // ──────────────────────────────────────────────
 // Initialise remaining services
 // ──────────────────────────────────────────────
-var savedFiles  = new List<string>();
-var skippedUrls = new List<(int Index, string Url, string Reason)>();
+var savedFiles      = new List<string>();
+var skippedUrls     = new List<(int Index, string Url, string Reason)>();
+var trackingEntries = new List<(int JobNumber, string ResumeFileName, string JobUrl, string PdfFile, string DocxFile, string MdFile)>();
+
+if (Directory.Exists(currentOutputDir) && Directory.EnumerateFileSystemEntries(currentOutputDir).Any())
+{
+    string backupFolderName = $"{DateTime.Now:yyyy-MM-dd_HH-mm-ss}_{Guid.NewGuid()}";
+    string backupDir        = Path.Combine(outputDir, backupFolderName);
+    Directory.Move(currentOutputDir, backupDir);
+    Console.WriteLine($"[INFO] Backed up previous 'current' folder to: {backupDir}");
+}
+
+Directory.CreateDirectory(currentOutputDir);
+Console.WriteLine($"[INFO] Current output folder: {currentOutputDir}");
 
 await using var scraperService = new ScraperService();
 
@@ -283,7 +303,7 @@ for (int i = 0; i < urls.Count; i++)
     string html     = ResumeRenderer.RenderHtml(tailored);
     string markdown = ResumeRenderer.RenderMarkdown(tailored);
 
-    string desiredMdPath = Path.Combine(outputDir, $"Resume_{jobNumber}.md");
+    string desiredMdPath = Path.Combine(currentOutputDir, $"{resumeName}_{jobNumber}.md");
     string mdPath = DocumentConverter.GetAvailableOutputPath(desiredMdPath);
     File.WriteAllText(mdPath, markdown);
 
@@ -292,7 +312,7 @@ for (int i = 0; i < urls.Count; i++)
     Console.ResetColor();
 
     // ── Step 4 — Render PDF via Playwright/Chromium ───────────────────────
-    string desiredPdfPath = Path.Combine(outputDir, $"Resume_{jobNumber}.pdf");
+    string desiredPdfPath = Path.Combine(currentOutputDir, $"{resumeName}_{jobNumber}.pdf");
     Console.WriteLine("│  [PDF]  → Rendering with Playwright...");
     var (pdfOk, pdfPath) = await DocumentConverter.GeneratePdfWithInfoAsync(html, desiredPdfPath);
 
@@ -304,7 +324,7 @@ for (int i = 0; i < urls.Count; i++)
     }
 
     // ── Step 5 — Generate Word document ───────────────────────────────────
-    string desiredDocxPath = Path.Combine(outputDir, $"Resume_{jobNumber}.docx");
+    string desiredDocxPath = Path.Combine(currentOutputDir, $"{resumeName}_{jobNumber}.docx");
     Console.WriteLine("│  [DOCX] → Converting with HtmlToOpenXml...");
     var (wordOk, docxPath) = await DocumentConverter.GenerateWordWithInfoAsync(html, desiredDocxPath);
 
@@ -320,7 +340,44 @@ for (int i = 0; i < urls.Count; i++)
                       $"(PDF: {(pdfOk ? "✓" : "✗")}  DOCX: {(wordOk ? "✓" : "✗")})");
     Console.WriteLine("└─\n");
     savedFiles.Add($"{mdPath}  [ATS Match: {atsResult.ScorePercentage}%]");
+    trackingEntries.Add((
+        jobNumber,
+        Path.GetFileNameWithoutExtension(mdPath),
+        url,
+        pdfOk ? Path.GetFileName(pdfPath) : "(failed)",
+        wordOk ? Path.GetFileName(docxPath) : "(failed)",
+        Path.GetFileName(mdPath)
+    ));
 }
+
+// ──────────────────────────────────────────────
+// Write tracking text file
+// ──────────────────────────────────────────────
+string trackingPath = Path.Combine(currentOutputDir, "tracking.txt");
+var trackingLines = new List<string>
+{
+    $"Run Date   : {overallStart:yyyy-MM-dd HH:mm:ss}",
+    $"Run Folder : {currentOutputDir}",
+    $"Resume Name: {resumeName}",
+    new string('-', 60)
+};
+
+foreach (var entry in trackingEntries)
+{
+    trackingLines.Add($"[{entry.JobNumber}] Resume Name: {entry.ResumeFileName}");
+    trackingLines.Add($"    Job Link   : {entry.JobUrl}");
+    trackingLines.Add($"    Files      : {entry.PdfFile}, {entry.DocxFile}, {entry.MdFile}");
+    trackingLines.Add("");
+}
+
+if (skippedUrls.Count > 0)
+{
+    trackingLines.Add("Skipped URLs:");
+    foreach (var (idx, u, reason) in skippedUrls)
+        trackingLines.Add($"[{idx}] {reason} - {u}");
+}
+
+await File.WriteAllLinesAsync(trackingPath, trackingLines);
 
 // ──────────────────────────────────────────────
 // Final summary
@@ -328,6 +385,8 @@ for (int i = 0; i < urls.Count; i++)
 var totalElapsed = DateTime.Now - overallStart;
 Console.WriteLine("══════════════════════════════════════════");
 Console.WriteLine($"  Run complete in {totalElapsed.TotalMinutes:F1} min");
+Console.WriteLine($"  ✓ Output  : {currentOutputDir}");
+Console.WriteLine($"  ✓ Tracker : {trackingPath}");
 Console.WriteLine($"  ✓ Saved   : {savedFiles.Count}/{urls.Count} resumes");
 
 if (savedFiles.Count > 0)
