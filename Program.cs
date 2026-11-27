@@ -10,9 +10,10 @@ using ResumeTailor;
 // ──────────────────────────────────────────────
 // Configuration — adjust paths as needed
 // ──────────────────────────────────────────────
-string excelPath  = "jobs.xlsx";
+string desktopDir = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+string excelPath  = Path.Combine(desktopDir, "jobs.xlsx");
 string masterPath = "master.json";
-string outputDir  = Path.Combine(AppContext.BaseDirectory, "output");
+string outputDir  = Path.Combine(desktopDir, "output");
 string workDir    = Directory.GetCurrentDirectory();
 
 // Inter-job delay (ms) — keeps batch runs safely under the 15 RPM free-tier ceiling.
